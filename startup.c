@@ -151,4 +151,6 @@ void Reset_Handler(void) {
 
     // Transferring control to main
     main();
+
+    while(1);
 }

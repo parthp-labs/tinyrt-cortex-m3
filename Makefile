@@ -10,10 +10,13 @@ all: startup.o kernel.o $(TARGET_FILE)
 startup.o:startup.c
 	$(CC) $(CFLAGS) -o $@ $^
 
-kernel.o:kernel.c
-	$(CC) $(CFLAGS) -o $@ $^
+kernel.o:kernel.c systick.h
+	$(CC) $(CFLAGS) -o $@ $<
 
-$(TARGET_FILE):startup.o kernel.o
+systick.o:systick.c systick.h
+	$(CC) $(CFLAGS) -o $@ $<
+
+$(TARGET_FILE):startup.o systick.o kernel.o 
 	$(CC) $(LDFLAGS) -o $@ $^
 
 emulator:
