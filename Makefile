@@ -1,15 +1,26 @@
 CC=arm-none-eabi-gcc
 MACH=cortex-m3
-CFLAGS= -c -mtune=$(MACH) -mthumb
+TARGET_FILE=tinyrt.elf
+
+CFLAGS= -c -mcpu=$(MACH) -mthumb -g
 LDFLAGS= -mcpu=$(MACH) -mthumb -nostdlib -T linker.ld
 
-all: startup.o tinyrt.elf
+all: startup.o kernel.o $(TARGET_FILE)
 
 startup.o:startup.c
 	$(CC) $(CFLAGS) -o $@ $^
 
-tinyrt.elf:startup.o
+kernel.o:kernel.c
+	$(CC) $(CFLAGS) -o $@ $^
+
+$(TARGET_FILE):startup.o kernel.o
 	$(CC) $(LDFLAGS) -o $@ $^
 
+emulator:
+	qemu-system-arm -M lm3s6965evb -cpu cortex-m3 -kernel $(TARGET_FILE) -nographic -S -gdb tcp::1234
+
+debugger:
+	gdb-multiarch -ex "set architecture arm" -ex "target remote localhost:1234" $(TARGET_FILE)
+
 clean:
-	rm -r *.o *.elf
+	rm -f *.o *.elf

@@ -14,6 +14,13 @@ void PendSV_Handler()                   __attribute__((weak, alias("Default_Hand
 void Systick_Handler()                  __attribute__((weak, alias("Default_Handler")));
 // IRQ0 to 43
 
+extern uint32_t _data_la;
+extern uint32_t _data_start;
+extern uint32_t _data_end;
+
+extern uint32_t _bss_start;
+extern uint32_t _bss_end;
+
 uint32_t vectors[] __attribute__((section(".isr_vector"), aligned(128))) = {
     STACK_START,
     (uint32_t)&Reset_Handler,
@@ -38,5 +45,21 @@ void Default_Handler(void) {
 }
 
 void Reset_Handler(void) {
-    
+    // Copying data from flash to SRAM
+    uint32_t* src = &_data_la;
+    uint32_t* dest = &_data_start;
+
+    while (dest != &_data_end) {
+        *dest = *src;
+        src++;
+        dest++;
+    }
+
+    // Initilizing zeros in bss segment
+    uint32_t* temp = &_bss_start;
+
+    while (temp != &_bss_end) {
+        *temp = 0;
+        temp++;
+    }
 }

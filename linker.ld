@@ -19,6 +19,8 @@ SECTIONS {
         _text_end = .;
     } > FLASH AT> FLASH
 
+    _data_la = LOADADDR(.data);
+
     .data :
     {
         _data_start = .;
