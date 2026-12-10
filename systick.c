@@ -17,3 +17,9 @@ void systick_init() {
 uint32_t systick_count() {
     return system_ticks;
 }
+
+uint32_t systick_elapsed(uint32_t since) {
+    // uint32_t subtraction automatically wraps modulo \(2^{32}\)
+    uint32_t current = system_ticks;
+    return current - since;
+}
