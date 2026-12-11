@@ -9,4 +9,6 @@ struct HeapBlock
 }; // 12 byte header
 
 int heap_init();
-void* heap_allocate(int32_t payload_size);
+void* heap_coalesce(struct HeapBlock* block1, struct HeapBlock* block2 );
+// void* heap_allocate(int32_t payload_size);
+int heap_free(void* block);

@@ -25,26 +25,73 @@ int heap_init() {
     return 0;
 }
 
+// void* heap_coalesce(struct HeapBlock* block1, struct HeapBlock* block2 ) {
+//     // Checking if blocks are available
+//     if (block1 == NULL || block2 == NULL 
+//         || block1->available == false || block2->available == false) {
+//         return NULL;
+//     }
+
+//     // Creating final block formed after coalescsion
+//     uint32_t final_size = block1->size + block2->size;
+//     struct HeapBlock* final_block = block1;
+//     final_block->size = final_size;
+//     final_block->available = true;
+//     final_block->next = block2->next;
+
+//     // Zeroing the previously stored
+//     uint8_t* temp = (uint8_t*)final_block + BLOCK_METADATA_SIZE;
+//     while ((struct HeapBlock*)temp != block2->next) {
+//         *temp = 0;
+//     }
+// }
+
 void* heap_allocate(int32_t payload_size) {
     struct HeapBlock* temp = heap_start;
 
     // Reaching the block which has available memory
     uint32_t required_size = payload_size + BLOCK_METADATA_SIZE;
-    while (temp->size <= required_size || temp->available == false) {
+    while (temp->size <= required_size & temp->available == false) {
         temp = temp->next;
     }
+    // struct HeapBlock* prev = NULL;
+    // while (temp->size <= required_size || temp->available == false) {
+    //     if (temp->available == false) {
+    //         continue;
+    //     }
+
+    //     // Coalesce previous and current
+    //     if (prev != NULL && prev->available == true) {
+
+    //     } 
+
+    //     prev = temp;
+    //     temp = temp->next;
+    // }
 
     uint32_t new_size = BLOCK_METADATA_SIZE + payload_size;
     
-    // Creating new block
-    struct HeapBlock* new_block = (struct HeapBlock*)((uint8_t*)temp + new_size);
-    new_block->size = (uint32_t)&_heap_size - new_size;
-    new_block->available = true;
-    new_block->next = NULL;
+    // For cases where the temp is the freed memory block
+    if (new_size != temp->size) {
+        // Creating new block
+        struct HeapBlock* new_block = (struct HeapBlock*)((uint8_t*)temp + new_size);
+        
+        new_block->size = (uint32_t)&_heap_size - new_size;
+        new_block->available = true;
+        new_block->next = NULL;
 
-    temp->size = new_size;
+        temp->size = new_size;
+        temp->next = new_block;
+    }
+
     temp->available = false;
-    temp->next = new_block;
 
     return (void *)((uint8_t *)temp + BLOCK_METADATA_SIZE);
+}
+
+int heap_free(void* block) {
+    // Block current points to the start of the payload
+    block = (uint8_t*)block - BLOCK_METADATA_SIZE; // Move the pointer to the start of the block/node
+    ((struct HeapBlock*)block)->available = true;
+    return 0;
 }
