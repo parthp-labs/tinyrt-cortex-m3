@@ -10,13 +10,16 @@ all: startup.o kernel.o $(TARGET_FILE)
 startup.o:startup.c
 	$(CC) $(CFLAGS) -o $@ $^
 
-kernel.o:kernel.c systick.h
-	$(CC) $(CFLAGS) -o $@ $<
-
 systick.o:systick.c systick.h
 	$(CC) $(CFLAGS) -o $@ $<
+	
+heap.o:heap.c heap.h
+	$(CC) $(CFLAGS) -o $@ $<
 
-$(TARGET_FILE):startup.o systick.o kernel.o 
+kernel.o:kernel.c systick.h heap.h
+	$(CC) $(CFLAGS) -o $@ $<
+
+$(TARGET_FILE):startup.o systick.o heap.o kernel.o 
 	$(CC) $(LDFLAGS) -o $@ $^
 
 emulator:

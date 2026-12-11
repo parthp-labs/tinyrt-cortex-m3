@@ -6,6 +6,8 @@ MEMORY
     SRAM(rwx) : ORIGIN = 0x20000000, LENGTH = 64K
 }
 
+_heap_size = 4K;
+
 SECTIONS {
     .isr_vector : 
     {
@@ -34,4 +36,11 @@ SECTIONS {
         *(.bss)
         _bss_end = .;
     }
+
+    .heap : ALIGN(8)
+    {
+        _heap_start = .;
+        . = . + _heap_size;
+        _heap_end = .;
+    } > SRAM
 }

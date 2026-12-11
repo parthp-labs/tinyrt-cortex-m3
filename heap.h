@@ -1,0 +1,12 @@
+#include <stdint.h>
+#include <stdbool.h>
+
+struct HeapBlock
+{
+    uint32_t size; // size = metadata + payload + padding in
+    bool available;
+    struct HeapBlock *next;
+}; // 12 byte header
+
+int heap_init();
+void* heap_allocate(int32_t payload_size);
