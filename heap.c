@@ -91,12 +91,11 @@ void* heap_allocate(int32_t payload_size) {
         }
 
         // Creating new block
-        struct HeapBlock* new_block = (struct HeapBlock*)((uint8_t*)temp + new_size);
-        
-        new_block->size = (uint32_t)&_heap_size - new_size;
+        struct HeapBlock* new_block = (struct HeapBlock*)final_pointer;
+        new_block->size = temp->size - new_size;
         new_block->available = true;
-        new_block->next = NULL;
-
+        new_block->next = temp->next;
+        
         temp->size = new_size;
         temp->next = new_block;
         temp->available = false;
@@ -110,5 +109,10 @@ int heap_free(void* block) {
     // Block current points to the start of the payload
     block = (uint8_t*)block - BLOCK_METADATA_SIZE; // Move the pointer to the start of the block/node
     ((struct HeapBlock*)block)->available = true;
+
+    if (((struct HeapBlock*)block)->next->available == true) {
+        heap_coalesce((struct HeapBlock*)block, ((struct HeapBlock*)block)->next);
+    }
+
     return 0;
 }
