@@ -55,9 +55,7 @@ void* heap_allocate(int32_t payload_size) {
 
     // Reaching the block which has available memory
     uint32_t required_size = payload_size + BLOCK_METADATA_SIZE;
-    // while (temp->size <= required_size & temp->available == false) {
-    //     temp = temp->next;
-    // }
+    
     struct HeapBlock* prev = NULL;
     while (temp->size < required_size || temp->available == false) {
         if (temp->available == false) {
