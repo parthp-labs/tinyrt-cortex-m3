@@ -22,9 +22,20 @@ int main(void) {
 
     uint32_t* allocated4 = (uint32_t*)heap_allocate(6);
     *allocated4 = 6;
-    // *(allocated3+1) = 18;
-    // *(allocated3+2) = 19;
-    // *(allocated3+3) = 20;
+
+    uint32_t* allocated5 = (uint32_t*)heap_allocate(4);
+    *allocated5 = 112;
+    uint32_t* allocated6 = (uint32_t*)heap_allocate(4);
+    *allocated6 = 120;
+    heap_free(allocated4);
+    uint32_t* allocated7 = (uint32_t*)heap_allocate(4);
+    *allocated7 = 111;
+
+    heap_free(allocated7);
+    heap_free(allocated5);
+
+    uint32_t* allocated8 = (uint32_t*)heap_allocate(16);
+    *allocated8 = 101;
 
     uint32_t value = systick_count();
     return 0;

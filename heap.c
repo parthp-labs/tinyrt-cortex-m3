@@ -77,7 +77,19 @@ void* heap_allocate(int32_t payload_size) {
     uint32_t new_size = BLOCK_METADATA_SIZE + payload_size;
     
     // For cases where the temp is the suitable memory block
-    if (new_size <= temp->size) {
+    if (new_size < temp->size & (temp->size-new_size) >= 20) {
+        // Checking if the next block is 8 byte aligned
+        uint32_t next_block_addr = (uint32_t)((uint8_t*)temp + new_size);
+        uint8_t remainder = (uint8_t)(next_block_addr%8);
+
+        uint32_t* final_pointer = NULL;
+        if (remainder != 0) {
+            final_pointer = (uint32_t*)((uint8_t*)temp + new_size + remainder);
+            new_size += (uint32_t) remainder;
+        } else {
+            final_pointer = (uint32_t*)((uint8_t*)temp + new_size);
+        }
+
         // Creating new block
         struct HeapBlock* new_block = (struct HeapBlock*)((uint8_t*)temp + new_size);
         
@@ -89,7 +101,7 @@ void* heap_allocate(int32_t payload_size) {
         temp->next = new_block;
         temp->available = false;
     }
-
+    temp->available = false;
 
     return (void *)((uint8_t *)temp + BLOCK_METADATA_SIZE);
 }
