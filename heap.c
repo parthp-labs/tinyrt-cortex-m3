@@ -108,6 +108,7 @@ int heap_free(void* block) {
     block = (uint8_t*)block - BLOCK_METADATA_SIZE; // Move the pointer to the start of the block/node
     ((struct HeapBlock*)block)->available = true;
 
+    // Check if heap coalesce is possible
     if (((struct HeapBlock*)block)->next->available == true) {
         heap_coalesce((struct HeapBlock*)block, ((struct HeapBlock*)block)->next);
     }
