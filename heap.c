@@ -59,12 +59,13 @@ void* heap_allocate(int32_t payload_size) {
     struct HeapBlock* prev = NULL;
     while (temp->size < required_size || temp->available == false) {
         if (temp->available == false) {
+            prev = temp;
             temp = temp->next;
             continue;
         }
 
         // Coalesce previous and current
-        if (prev != NULL && prev->available == true) {
+        if (prev != NULL && prev->available == true && temp->available == true && prev != temp) {
             temp = heap_coalesce(prev, temp);
         } else {
             prev = temp;
