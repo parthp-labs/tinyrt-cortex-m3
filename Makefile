@@ -8,8 +8,12 @@ CFLAGS = -mcpu=$(MACH) -mthumb -g
 CPPFLAGS = -Iinclude
 LDFLAGS = -mcpu=$(MACH) -mthumb -nostdlib -T linker.ld
 
+APP_SOURCES = $(wildcard app/*.c)
+APP_OBJECTS = $(patsubst app/%.c,$(BUILD_DIR)/app_%.o,$(APP_SOURCES))
+
+
 SOURCES = $(wildcard src/*.c)
-OBJECTS = $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
+OBJECTS = $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES)) $(APP_OBJECTS)
 DEPFILES = $(OBJECTS:.o=.d)
 
 .PHONY: all clean emulator debugger
@@ -21,6 +25,9 @@ $(BUILD_DIR):
 
 $(BUILD_DIR)/%.o: src/%.c | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -MF $(BUILD_DIR)/$*.d -c $< -o $@
+
+$(BUILD_DIR)/app_%.o: app/%.c | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -MF $(BUILD_DIR)/app_$*.d -c $< -o $@
 
 $(TARGET_FILE): $(OBJECTS) linker.ld
 	$(CC) $(LDFLAGS) -o $@ $(OBJECTS)
