@@ -7,7 +7,7 @@ struct HeapBlock
     bool available;
     struct HeapBlock *next;
     uint32_t reserved;
-}; // 12 byte header
+}; // 16 byte header
 
 int heap_init();
 struct HeapBlock *heap_coalesce(struct HeapBlock *block1, struct HeapBlock *block2);
