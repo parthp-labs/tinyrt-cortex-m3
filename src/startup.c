@@ -1,6 +1,6 @@
 #include <stdint.h>
 
-#define STACK_START 0x20010000
+extern uint32_t _stack_top;
 
 void Reset_Handler(void);
 void NMI_Handler()                      __attribute__((weak, alias("Default_Handler")));
@@ -62,7 +62,7 @@ extern uint32_t _bss_end;
 extern int main(void);
 
 uint32_t vectors[] __attribute__((section(".isr_vector"), aligned(128))) = {
-    STACK_START,
+    (uint32_t)&_stack_top,
     (uint32_t)&Reset_Handler,
     (uint32_t)&NMI_Handler,
     (uint32_t)&HardFault_Handler,
