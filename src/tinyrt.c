@@ -1,12 +1,22 @@
-#include "systick.h"
-#include "heap.h"
+#include "tinyrt.h"
+#include "kernel.h"
 
-int tinyrt_init(void) {
-    int heap_result = heap_init();
-    if (heap_result != 0) {
-        return -1;
-    }
-    
-    systick_init();
-    return 0;
+int tinyrt_init(void)
+{
+    return kernel_init();
+}
+
+bool tinyrt_is_initialized(void)
+{
+    return kernel_is_initialized();
+}
+
+void *tinyrt_malloc(size_t size)
+{
+    return kernel_malloc(size);
+}
+
+int tinyrt_free(void *ptr)
+{
+    return kernel_free(ptr);
 }
