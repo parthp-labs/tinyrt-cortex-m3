@@ -5,6 +5,7 @@
 
 enum TaskState
 {
+    TASK_CREATED,
     TASK_READY,
     TASK_RUNNING,
     TASK_BLOCKED,
@@ -24,10 +25,12 @@ struct Task
     void *arg;
     uint8_t priority; // Lower num means higher priority
     struct Task *next_task;
+    uint8_t* allocation_base;
 };
 
 int task_register(struct Task* new_task);
 struct Task* task_find(uint32_t id);
 uint32_t task_count(void);
+struct Task* task_create(void (*task_func)(void*), void* args, uint32_t stack_size, uint8_t priority);
 
 #endif
