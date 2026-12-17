@@ -1,16 +1,33 @@
+#ifndef HEAP_H
+#define HEAP_H
+
 #include <stdint.h>
 
-enum FunctionState
+enum TaskState
 {
-    READY,
-    RUNNING,
-    BLOCKED
+    TASK_READY,
+    TASK_RUNNING,
+    TASK_BLOCKED,
+    TASK_SUSPENDED,
+    TASK_TERMINATED,
 };
 
 struct Task
 {
     uint32_t id;
     void (*task_func)(void *);
-    enum FunctionState state;
+    uint8_t *stack_top; // Highest address; exclusive upper boundary
+    uint32_t stack_size;
+    uint8_t *stack_bottom; // Lowest address; lower boundary
+    uint32_t *stack_ptr;
+    enum TaskState state;
     void *arg;
+    uint8_t priority; // Lower num means higher priority
+    struct Task *next_task;
 };
+
+int task_register(struct Task* new_task);
+struct Task* task_find(uint32_t id);
+uint32_t task_count(void);
+
+#endif
