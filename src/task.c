@@ -96,12 +96,17 @@ struct Task* task_create(void (*task_func)(void*), void* args, uint32_t stack_si
     new_task->arg = args;
     new_task->state = TASK_CREATED;
     
+    if (task_prepare_initial_stack(new_task) != 0) {
+        kernel_free(new_task->stack_bottom);
+        return NULL;
+    }
+
     if (task_register(new_task) != 0) {
         kernel_free(new_task->stack_bottom);
         return NULL;
     }
 
-    task_prepare_initial_stack(new_task);
+    new_task->state = TASK_READY;
 
     return new_task;
 }
@@ -173,6 +178,33 @@ int task_prepare_initial_stack(struct Task* task) {
     task->stack_ptr = context_start;
 
     return 0;
+}
+
+struct Task* task_select_new_task(void) {
+    struct Task* selected_task = head;
+
+    struct Task* temp = head;
+    
+    while (temp != NULL) {
+        if (temp->state != TASK_READY) {
+            temp = temp->next_task;
+            selected_task = temp;
+            continue;
+        } 
+        // Temp has the highest possible priority
+        else if (temp->priority == 0) {
+            selected_task = temp;
+            break;
+        }
+        // Temp has higher priority than the current highest priority
+        else if (temp->priority < selected_task->priority) {
+            selected_task = temp;
+        }
+
+        temp = temp->next_task;
+    }
+
+    return selected_task;
 }
 
 void task_exit_handler(void) {
