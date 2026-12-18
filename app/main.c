@@ -3,6 +3,7 @@
 
 #include "task.h"
 #include "tinyrt.h"
+#include "scheduler.h"
 
 /* Debug variables for GDB */
 volatile int stage = 0;
@@ -35,7 +36,7 @@ int main(void)
     task_A->state = TASK_BLOCKED;
     task_B = task_create(communication_task, NULL, 512, 2);
 
-    struct Task* selected = task_select_new_task();
+    int scheduler_result = scheduler_prepare_start();
 
     return 0;
 }
