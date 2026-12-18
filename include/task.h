@@ -32,5 +32,7 @@ int task_register(struct Task* new_task);
 struct Task* task_find(uint32_t id);
 uint32_t task_count(void);
 struct Task* task_create(void (*task_func)(void*), void* args, uint32_t stack_size, uint8_t priority);
+int task_prepare_initial_stack(struct Task* task);
+void task_exit_handler(void);
 
 #endif

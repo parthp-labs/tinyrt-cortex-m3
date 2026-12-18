@@ -101,5 +101,80 @@ struct Task* task_create(void (*task_func)(void*), void* args, uint32_t stack_si
         return NULL;
     }
 
+    task_prepare_initial_stack(new_task);
+
     return new_task;
+}
+
+// -1: invalid task
+// -2: invalid task state
+// -3: insufficient stack size
+// -4: invalid stack top or bottom
+// -5: stack boundaries are inconsistent
+// -6: invalid task function
+// -7: stack_top is not properly aligned
+int task_prepare_initial_stack(struct Task* task) {
+    uintptr_t bottom = (uintptr_t)task->stack_bottom;
+    uintptr_t top = (uintptr_t)task->stack_top;
+
+    if (task == NULL) {
+        return -1;
+    } else if (task->state != TASK_CREATED) {
+        return -2;
+    } else if (task->stack_size <= 80) {
+        return -3;
+    } else if (task->stack_top == 0 || task->stack_bottom == 0) {
+        return -4;
+    } else if (top <= bottom || top - bottom != task->stack_size) {
+        return -5;
+    } else if (task->task_func == NULL) {
+        return -6;
+    } else if (((uintptr_t)task->stack_top & 0x7u) != 0) {
+        return -7;
+    }
+
+    uint32_t* context_start = (uint32_t*)((uint8_t*)task->stack_top - 64);
+    uint32_t* temp = (uint32_t*)context_start;
+
+    // R4-R11
+    for (int i=0;i<8;i++) {
+        *temp = 0;
+        temp++;
+    }
+
+    // R0 - task argument
+    *temp = (uint32_t)(uintptr_t)task->arg;
+    temp++;
+
+    // R1-R3
+    *temp = 0;
+    temp++;
+    *temp = 0;
+    temp++;
+    *temp = 0;
+    temp++;
+
+    // R12
+    *temp = 0;
+    temp++;
+
+    // LR - Task exit handler
+    *temp = (uint32_t)(uintptr_t)task_exit_handler;
+    temp++;
+
+    // PC - Task entry function
+    *temp = (uint32_t)(uintptr_t)task->task_func;
+    temp++;
+
+    // xPSR - 0x01000000
+    *temp = 0x01000000;
+    temp++;
+
+    task->stack_ptr = context_start;
+
+    return 0;
+}
+
+void task_exit_handler(void) {
+    while(1) {};
 }
