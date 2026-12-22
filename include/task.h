@@ -28,12 +28,17 @@ struct Task
     uint8_t* allocation_base;
 };
 
+extern struct Task* idle_task;
+
 int task_register(struct Task* new_task);
 struct Task* task_find(uint32_t id);
+struct Task* task_find_terminated();
+int task_remove(uint32_t id);
 uint32_t task_count(void);
 struct Task* task_create(void (*task_func)(void*), void* args, uint32_t stack_size, uint8_t priority);
 int task_prepare_initial_stack(struct Task* task);
 struct Task* task_select_new_task(void);
 void task_exit_handler(void);
+void task_idle(void* args);
 
 #endif

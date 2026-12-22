@@ -1,6 +1,8 @@
 #include <stddef.h>
 #include "systick.h"
 #include "heap.h"
+#include "task.h"
+#include "scheduler.h"
 
 extern uint32_t _heap_start;
 extern uint32_t _heap_end;
@@ -18,9 +20,14 @@ int kernel_init(void)
     if (heap_init() != 0) {
         return -2;
     }
-    
+
     systick_init();
     kernel_initialized = true;
+
+    idle_task = task_create(task_idle, NULL, 512, 50);
+    if (idle_task == NULL) {
+        return -3;
+    }
 
     return 0;
 }
@@ -43,7 +50,6 @@ void *kernel_malloc(size_t size)
     return heap_allocate(size);
 }
 
-
 // 0: success
 // -1: kernel not initialized
 // -2: Unable to free null pointer
@@ -58,4 +64,34 @@ int kernel_free(void *ptr)
         return -3;
     }
     return heap_free(ptr);
+}
+
+void kernel_yield() {
+    scheduler_get_current_task()->state = TASK_READY;
+    scheduler_request_switch();
+}
+
+void kernel_sleep() {
+    scheduler_get_current_task()->state = TASK_BLOCKED;
+    scheduler_request_switch();
+}
+
+void kernel_delay() {
+    scheduler_get_current_task()->state = TASK_BLOCKED;
+    scheduler_request_switch();
+}
+
+void kernel_terminate() {
+    scheduler_get_current_task()->state = TASK_TERMINATED;
+    scheduler_request_switch();
+}
+
+void kernel_suspend() {
+    scheduler_get_current_task()->state = TASK_SUSPENDED;
+    scheduler_request_switch();
+}
+
+void kernel_block() {
+    scheduler_get_current_task()->state = TASK_BLOCKED;
+    scheduler_request_switch();
 }

@@ -2,10 +2,13 @@
 #include <stdint.h>
 #include "task.h"
 #include "kernel.h"
+#include "scheduler.h"
 
 #define TASK_METADATA_SIZE sizeof(struct Task)
+#define LOWEST_PRIORITY 50
 
 static struct Task* head = NULL;
+struct Task* idle_task;
 static uint32_t next_task_id = 1;
 static uint32_t registered_tasks = 0;
 
@@ -54,6 +57,59 @@ struct Task* task_find(uint32_t id) {
     }
 
     return temp;
+}
+
+struct Task* task_find_terminated() {
+    struct Task* temp = head->next_task;
+
+    while (temp != NULL) {
+        if (temp->state == TASK_TERMINATED) {
+            return temp;
+        }
+        temp = temp->next_task;
+    }
+
+    return temp;
+}
+
+// -1: task not found
+// -2: unable to remove idle task
+// -3: error while freeing task memory
+int task_remove(uint32_t id) {
+    struct Task* temp = head;
+
+    if (temp == NULL || temp->next_task == NULL) {
+        return -1;
+    }
+    // Trying to remove idle task
+    else if (temp->id == LOWEST_PRIORITY) {
+        return -2;
+    }
+
+    // First node is the required task
+    struct Task* required_task = temp;
+    if (temp->id == id) {
+        head = temp->next_task;
+     
+    } else {
+        // Traversing further to find the task
+        while (temp->next_task != NULL && temp->next_task->id != id) {
+            temp = temp->next_task;
+        }
+
+        // No task found, temp reached the end
+        if (temp == NULL || temp->id == LOWEST_PRIORITY || temp->next_task == NULL) {
+            return -1;
+        }
+
+        // Required task is temp->next_task
+        required_task = temp->next_task;
+        temp->next_task = temp->next_task->next_task;
+    }
+
+    if (kernel_free(required_task->stack_bottom) != 0) {
+        return -3;
+    }
 }
 
 uint32_t task_count(void) {
@@ -181,32 +237,64 @@ int task_prepare_initial_stack(struct Task* task) {
 }
 
 struct Task* task_select_new_task(void) {
-    struct Task* selected_task = head;
-
-    struct Task* temp = head;
+    // Head is idle task
+    struct Task* selected_task = head->next_task;
+    struct Task* temp = head->next_task;
+    struct Task* current_task = scheduler_get_current_task();
     
+    if (selected_task == NULL) {
+        return NULL;
+    } else if (selected_task == current_task) {
+        selected_task = selected_task->next_task;
+        temp = temp->next_task;
+    }
+
     while (temp != NULL) {
         if (temp->state != TASK_READY) {
             temp = temp->next_task;
-            selected_task = temp;
             continue;
-        } 
+        }
         // Temp has the highest possible priority
-        else if (temp->priority == 0) {
+        else if (temp != current_task && temp->priority == 0) {
             selected_task = temp;
             break;
         }
         // Temp has higher priority than the current highest priority
-        else if (temp->priority < selected_task->priority) {
+        else if (temp != current_task && temp->priority < selected_task->priority) {
             selected_task = temp;
         }
-
         temp = temp->next_task;
+    }
+
+    if (selected_task->state != TASK_READY) {
+        return NULL;
     }
 
     return selected_task;
 }
 
 void task_exit_handler(void) {
-    while(1) {};
+    // Mark the current task terminated
+    scheduler_get_current_task()->state = TASK_TERMINATED;
+
+    // Request context switch to switch to other available task
+    scheduler_request_switch();
+}
+
+void debug_task(void* args) {
+    int i = 10;
+}
+
+void task_idle(void* args) {
+    // Getting the terminated tasks
+    struct Task* terminated_task = task_find_terminated();
+
+    // Removing and freeing all the terminated tasks
+    while(terminated_task != NULL) {
+        int task_remove_result = task_remove(terminated_task->id);
+        terminated_task = task_find_terminated();
+    }
+
+    struct Task* test_task = task_create(debug_task, NULL, 512, 0);
+    while(1);
 }
