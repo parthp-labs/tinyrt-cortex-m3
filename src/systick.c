@@ -1,10 +1,23 @@
+#include <stdbool.h>
 #include "systick.h"
+#include "scheduler.h"
+#include "task.h"
 
+#define SWITCH_QUANTUM 10 // ms
 volatile uint32_t system_ticks = 0;
+volatile uint32_t last_quantum_tick = 0;
 
-// Override the Systick interrupt handler
 void Systick_Handler() {
     system_ticks++;
+
+    if (!scheduler_locked_state() && (systick_elapsed(last_quantum_tick)) >= SWITCH_QUANTUM) {
+        struct Task* current_task = scheduler_get_current_task();
+
+        if (current_task->state == TASK_RUNNING) {
+            current_task->state = TASK_PREEMPTED;
+        }
+        scheduler_request_switch();
+    }
 }
 
 void systick_init() {
@@ -22,4 +35,8 @@ uint32_t systick_elapsed(uint32_t since) {
     // uint32_t subtraction automatically wraps modulo \(2^{32}\)
     uint32_t current = system_ticks;
     return current - since;
+}
+
+void systick_start_task_tick() {
+    last_quantum_tick = system_ticks;
 }

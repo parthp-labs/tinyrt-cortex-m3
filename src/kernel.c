@@ -24,7 +24,9 @@ int kernel_init(void)
     systick_init();
     kernel_initialized = true;
 
+    // For current solution, I am blocking the schduler until a valid task has been encountered
     idle_task = task_create(task_idle, NULL, 512, 50);
+    scheduler_lock();
     if (idle_task == NULL) {
         return -3;
     }
@@ -67,7 +69,7 @@ int kernel_free(void *ptr)
 }
 
 void kernel_yield() {
-    scheduler_get_current_task()->state = TASK_READY;
+    scheduler_get_current_task()->state = TASK_YIELD;
     scheduler_request_switch();
 }
 

@@ -1,11 +1,13 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include "scheduler.h"
+#include "systick.h"
 #include "task.h"
 
 static struct Task *current_task = NULL;
 static struct Task *initial_task = NULL;
 static bool scheduler_prepared = false;
+static bool scheduler_locked = false;
 
 #define SCB_ICSR (*(volatile uint32_t *)0xE000ED04)
 
@@ -36,8 +38,10 @@ int scheduler_schedule(void) {
         new_task = idle_task;
     }
 
+
     current_task = new_task;
     current_task->state = TASK_RUNNING;
+    systick_start_task_tick();
 }
 
 struct Task *scheduler_get_initial_task(void) {
@@ -80,10 +84,25 @@ __attribute__((naked)) void PendSV_Handler() {
 }
 
 void scheduler_request_switch() {
+    if (scheduler_locked) {
+        return;
+    }
     SCB_ICSR = SCB_ICSR | 1 << 28;
 }
 
 
 struct Task* scheduler_get_current_task(void) {
     return current_task;
+}
+
+void scheduler_lock() {
+    scheduler_locked = true;
+}
+
+void scheduler_unlock() {
+    scheduler_locked = false;
+}
+
+bool scheduler_locked_state() {
+    return scheduler_locked;
 }

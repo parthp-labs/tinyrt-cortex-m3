@@ -90,6 +90,7 @@ int task_remove(uint32_t id) {
     struct Task* required_task = temp;
     if (temp->id == id) {
         head = temp->next_task;
+        registered_tasks--;
      
     } else {
         // Traversing further to find the task
@@ -105,6 +106,7 @@ int task_remove(uint32_t id) {
         // Required task is temp->next_task
         required_task = temp->next_task;
         temp->next_task = temp->next_task->next_task;
+        registered_tasks--;
     }
 
     if (kernel_free(required_task->stack_bottom) != 0) {
@@ -119,23 +121,28 @@ uint32_t task_count(void) {
 // stack_bottom: lower address
 // stack_top: higher address
 struct Task* task_create(void (*task_func)(void*), void* args, uint32_t stack_size, uint8_t priority) {
+    scheduler_lock();
     if (task_func == NULL || stack_size == 0) {
+        scheduler_unlock();
         return NULL;
     } 
     // Overflow protection
     else if (stack_size > UINT32_MAX - 7u) {
+        scheduler_unlock();
         return NULL;
     }
     uint32_t aligned_stack_size = (stack_size + 7u) & ~7u;
 
     // Overflow protection
     if ((size_t)aligned_stack_size > SIZE_MAX - TASK_METADATA_SIZE) {
+        scheduler_unlock();
         return NULL;
     }
     size_t total_size = (size_t)aligned_stack_size + TASK_METADATA_SIZE;
     uint8_t *allocation_base = kernel_malloc(total_size);
 
     if (allocation_base == NULL) {
+        scheduler_unlock();
         return NULL;
     }
 
@@ -153,17 +160,19 @@ struct Task* task_create(void (*task_func)(void*), void* args, uint32_t stack_si
     new_task->state = TASK_CREATED;
     
     if (task_prepare_initial_stack(new_task) != 0) {
+        scheduler_unlock();
         kernel_free(new_task->stack_bottom);
         return NULL;
     }
 
     if (task_register(new_task) != 0) {
+        scheduler_unlock();
         kernel_free(new_task->stack_bottom);
         return NULL;
     }
 
     new_task->state = TASK_READY;
-
+    scheduler_unlock();
     return new_task;
 }
 
@@ -241,32 +250,50 @@ struct Task* task_select_new_task(void) {
     struct Task* selected_task = head->next_task;
     struct Task* temp = head->next_task;
     struct Task* current_task = scheduler_get_current_task();
+
+    // if current_task->state == PREEMPTED -> this task can be reselected
+    // if current_task->state == YIELD -> this task cannot be reselected
     
     if (selected_task == NULL) {
         return NULL;
-    } else if (selected_task == current_task) {
+    } else if (selected_task == current_task && selected_task->state == TASK_YIELD) {
         selected_task = selected_task->next_task;
         temp = temp->next_task;
     }
 
     while (temp != NULL) {
-        if (temp->state != TASK_READY) {
+        // Task is not eligible for being selected
+        if (temp->state != TASK_READY && temp->state != TASK_PREEMPTED && temp->state != TASK_YIELD) {
             temp = temp->next_task;
             continue;
         }
-        // Temp has the highest possible priority
-        else if (temp != current_task && temp->priority == 0) {
+        // Highest priority task found
+        else if (temp->priority == 0 && current_task == temp && (temp->state == TASK_YIELD || temp->state == TASK_PREEMPTED || temp->state == TASK_READY)) {
             selected_task = temp;
             break;
         }
-        // Temp has higher priority than the current highest priority
-        else if (temp != current_task && temp->priority < selected_task->priority) {
-            selected_task = temp;
+        // Current task was preempted by the kernel
+        else if (temp == current_task && current_task->state == TASK_PREEMPTED ) {
+            if (temp->priority <= selected_task->priority) {
+                selected_task = temp;
+            }
+            temp = temp->next_task;
         }
-        temp = temp->next_task;
+        // Current task was yielded
+        else if (current_task->state == TASK_YIELD && temp == current_task) {
+            temp = temp->next_task;
+        } 
+        else if (temp->priority < selected_task->priority || selected_task->state == TASK_TERMINATED) {
+            selected_task = temp;
+            temp = temp->next_task;
+        } else {
+            temp = temp->next_task;
+        }
     }
 
-    if (selected_task->state != TASK_READY) {
+    if (selected_task->state == TASK_TERMINATED 
+    || selected_task->state == TASK_BLOCKED 
+    || selected_task->state == TASK_SUSPENDED) {
         return NULL;
     }
 
@@ -281,9 +308,6 @@ void task_exit_handler(void) {
     scheduler_request_switch();
 }
 
-void debug_task(void* args) {
-    int i = 10;
-}
 
 void task_idle(void* args) {
     // Getting the terminated tasks
@@ -295,6 +319,5 @@ void task_idle(void* args) {
         terminated_task = task_find_terminated();
     }
 
-    struct Task* test_task = task_create(debug_task, NULL, 512, 0);
     while(1);
 }

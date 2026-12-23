@@ -2,11 +2,14 @@
 #define HEAP_H
 
 #include <stdint.h>
+#include <stdbool.h>
 
 enum TaskState
 {
     TASK_CREATED,
     TASK_READY,
+    TASK_YIELD,
+    TASK_PREEMPTED,
     TASK_RUNNING,
     TASK_BLOCKED,
     TASK_SUSPENDED,
