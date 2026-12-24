@@ -7,10 +7,11 @@
 volatile uint32_t system_ticks = 0;
 volatile uint32_t last_quantum_tick = 0;
 
+
 void Systick_Handler() {
     system_ticks++;
 
-    if (!scheduler_locked_state() && (systick_elapsed(last_quantum_tick)) >= SWITCH_QUANTUM) {
+    if ((systick_elapsed(last_quantum_tick)) >= SWITCH_QUANTUM) {
         struct Task* current_task = scheduler_get_current_task();
 
         if (current_task->state == TASK_RUNNING) {

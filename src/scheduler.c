@@ -4,12 +4,19 @@
 #include "systick.h"
 #include "task.h"
 
+#define PENDSV_BASEPRI_MASK 0xFFU
+#define SCB_ICSR (*(volatile uint32_t *)0xE000ED04)
+
+volatile bool scheduler_prepared = false;
+
 static struct Task *current_task = NULL;
 static struct Task *initial_task = NULL;
-static bool scheduler_prepared = false;
-static bool scheduler_locked = false;
 
-#define SCB_ICSR (*(volatile uint32_t *)0xE000ED04)
+static volatile uint32_t scheduler_lock_depth = 0;
+static uint32_t previous_basepri = 0;
+bool reschedule_pending = false;
+
+
 
 // -1: scheduler already initialized
 // -2: no task is ready
@@ -84,25 +91,75 @@ __attribute__((naked)) void PendSV_Handler() {
 }
 
 void scheduler_request_switch() {
-    if (scheduler_locked) {
-        return;
-    }
     SCB_ICSR = SCB_ICSR | 1 << 28;
 }
-
 
 struct Task* scheduler_get_current_task(void) {
     return current_task;
 }
 
-void scheduler_lock() {
-    scheduler_locked = true;
+void scheduler_lock(void) {
+    if (scheduler_lock_depth == 0) {
+        uint32_t primask;
+        uint32_t basepri;
+
+        // Temporarily prevent interrupts while acquiring the lock.
+        __asm volatile(
+            "MRS %0, PRIMASK    \n\t"
+            "CPSID i            \n\t"
+            "MRS %1, BASEPRI    \n\t"
+            : "=&r"(primask), "=&r"(basepri)
+            :
+            : "memory"
+        );
+
+        // Preserve the previous BASEPRI value.
+        previous_basepri = basepri;
+        
+        // Mask PendSV without weakening an existing mask.
+        uint32_t mask = PENDSV_BASEPRI_MASK;
+        __asm volatile(
+            "MSR BASEPRI_MAX, %0 \n\t"
+            "DSB                \n\t"
+            "ISB                \n\t"
+            :
+            : "r"(mask)
+            : "memory"
+        );
+
+        scheduler_lock_depth = 1U;
+
+        // Restore the previous PRIMASK state.
+        __asm volatile(
+            "MSR PRIMASK, %0"
+            :
+            : "r"(primask)
+            : "memory"
+        );
+    }
+    else {
+        scheduler_lock_depth++;
+    }
 }
 
-void scheduler_unlock() {
-    scheduler_locked = false;
-}
+void scheduler_unlock(void) {
+    if (scheduler_lock_depth == 0) {
+        return;
+    }
 
-bool scheduler_locked_state() {
-    return scheduler_locked;
+    scheduler_lock_depth--;
+
+    // Restore the interrupt mask only at the outermost unlock.
+    if (scheduler_lock_depth == 0) {
+        uint32_t restore = previous_basepri;
+        __asm volatile(
+            "DMB                \n\t"
+            "MSR BASEPRI, %0    \n\t"
+            "DSB                \n\t"
+            "ISB                \n\t"
+            :
+            : "r"(restore)
+            : "memory"
+        );
+    }
 }

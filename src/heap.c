@@ -59,10 +59,12 @@ void* heap_allocate(int32_t payload_size) {
     if (payload_size <= 0 || heap_start == NULL) {
         return NULL;
     }
-
+    
+    scheduler_lock();
     struct HeapBlock* temp = heap_start;
 
     if ((uint32_t)payload_size > (UINT32_MAX - BLOCK_METADATA_SIZE - 7u)) {
+        scheduler_unlock();
         return NULL;
     }
 
@@ -80,6 +82,7 @@ void* heap_allocate(int32_t payload_size) {
     }
 
     if (temp == NULL) {
+        scheduler_unlock();
         return NULL;
     }
 
@@ -100,6 +103,7 @@ void* heap_allocate(int32_t payload_size) {
     temp->available = false;
     temp->reserved = 0;
 
+    scheduler_unlock();
     return (void *)(payload_addr);
 }
 
@@ -108,6 +112,7 @@ int heap_free(void *payload) {
         return -1;
     }
 
+    scheduler_lock();
     struct HeapBlock *current = heap_start;
     struct HeapBlock *prev = NULL;
 
@@ -124,6 +129,7 @@ int heap_free(void *payload) {
     }
 
     if (current == NULL || current->available) {
+        scheduler_unlock();
         return -1;
     }
 
@@ -139,5 +145,6 @@ int heap_free(void *payload) {
         heap_coalesce(prev, current);
     }
 
+    scheduler_unlock();
     return 0;
 }

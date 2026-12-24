@@ -76,13 +76,16 @@ struct Task* task_find_terminated() {
 // -2: unable to remove idle task
 // -3: error while freeing task memory
 int task_remove(uint32_t id) {
+    scheduler_lock();
     struct Task* temp = head;
-
+    
     if (temp == NULL || temp->next_task == NULL) {
+        scheduler_unlock();
         return -1;
     }
     // Trying to remove idle task
     else if (temp->id == LOWEST_PRIORITY) {
+        scheduler_unlock();
         return -2;
     }
 
@@ -100,6 +103,7 @@ int task_remove(uint32_t id) {
 
         // No task found, temp reached the end
         if (temp == NULL || temp->id == LOWEST_PRIORITY || temp->next_task == NULL) {
+            scheduler_unlock();
             return -1;
         }
 
@@ -109,6 +113,7 @@ int task_remove(uint32_t id) {
         registered_tasks--;
     }
 
+    scheduler_unlock();
     if (kernel_free(required_task->stack_bottom) != 0) {
         return -3;
     }

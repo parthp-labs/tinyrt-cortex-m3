@@ -9,6 +9,5 @@ int scheduler_schedule(void);
 struct Task* scheduler_get_current_task(void);
 void scheduler_lock();
 void scheduler_unlock();
-bool scheduler_locked_state();
 
 #endif

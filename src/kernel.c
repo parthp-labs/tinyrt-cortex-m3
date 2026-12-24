@@ -4,6 +4,13 @@
 #include "task.h"
 #include "scheduler.h"
 
+#define SCB_SHPR3        (*(volatile uint32_t *)0xE000ED20U)
+#define SYSTICK_PRIO_POS 24U
+#define PENDSV_PRIO_POS  16U
+
+#define SYSTICK_PRIORITY 0x80U
+#define PENDSV_PRIORITY  0xFFU
+
 extern uint32_t _heap_start;
 extern uint32_t _heap_end;
 
@@ -21,6 +28,14 @@ int kernel_init(void)
         return -2;
     }
 
+
+    // Set PendSV to lowest priority
+    SCB_SHPR3 =
+    (SCB_SHPR3 & ~((0xFFU << SYSTICK_PRIO_POS) |
+                   (0xFFU << PENDSV_PRIO_POS)))
+    | (SYSTICK_PRIORITY << SYSTICK_PRIO_POS)
+    | (PENDSV_PRIORITY << PENDSV_PRIO_POS);
+    
     systick_init();
     kernel_initialized = true;
 
@@ -30,6 +45,7 @@ int kernel_init(void)
     if (idle_task == NULL) {
         return -3;
     }
+
 
     return 0;
 }
