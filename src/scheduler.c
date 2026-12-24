@@ -3,9 +3,11 @@
 #include "scheduler.h"
 #include "systick.h"
 #include "task.h"
+#include "kernel.h"
 
 #define PENDSV_BASEPRI_MASK 0xFFU
 #define SCB_ICSR (*(volatile uint32_t *)0xE000ED04)
+#define DELAYED_TASK_SIZE sizeof(struct DelayedTask*)
 
 volatile bool scheduler_prepared = false;
 
@@ -16,7 +18,7 @@ static volatile uint32_t scheduler_lock_depth = 0;
 static uint32_t previous_basepri = 0;
 bool reschedule_pending = false;
 
-
+static struct DelayedTask* delayed_tasks_head = NULL;
 
 // -1: scheduler already initialized
 // -2: no task is ready
@@ -77,10 +79,15 @@ __attribute__((naked)) void PendSV_Handler() {
         "LDR   R1, [R1]             \n\t"  // Get current TCB pointer
         "STR   R0, [R1, #20]        \n\t"  // Save updated SP in TCB
         "MOV R4, LR                 \n\t"  // Preserve the EXC_Return because BL will overwrites LR
+    );
+    // Wake delayed tasks
+    __asm__ volatile("BL scheduler_wake_tasks");
+
+    __asm__ volatile(
         "BL scheduler_schedule      \n\t"  // Hand control to scheduler_schedule function
     );
-        // After return from the scheduler
-    __asm__ volatile("MOV LR, R4                 \n\t");  // Restore EXE_RETURN
+    // After return from the scheduler
+    __asm__ volatile("MOV LR, R4         \n\t");  // Restore EXE_RETURN
     __asm__ volatile("LDR R0, =current_task  \n\t"
         "LDR R1, [R0]           \n\t" // Load the TCB struct pointer (current_task) into R1
         "LDR R0, [R1, #20]      \n\t" // Load stack_ptr (present at offset 20 from the struct pointer)
@@ -162,4 +169,74 @@ void scheduler_unlock(void) {
             : "memory"
         );
     }
+}
+
+// 0: Task Delayed
+// -1: NULL task provided
+// -2: Task is not blocked
+// -3: Allocation failure
+int scheduler_schedule_delay(struct Task* task, uint32_t duration) {
+    if (task == NULL) {
+        return -1;
+    } else if (task->state != TASK_BLOCKED) {
+        return -2;
+    }
+
+    scheduler_lock();
+
+    struct DelayedTask* delayed_task = (struct DelayedTask*)kernel_malloc(sizeof(struct DelayedTask));
+
+    // Allocation failure
+    if (delayed_task == NULL) {
+        scheduler_unlock();
+        return -3;
+    }
+
+    delayed_task->task = task;
+    delayed_task->next_task = NULL;
+    delayed_task->duration = duration;
+    delayed_task->blocked_timestamp = systick_count();
+
+    if (delayed_tasks_head == NULL) {
+        delayed_tasks_head = delayed_task;
+    } else {
+        struct DelayedTask* temp = delayed_tasks_head;
+
+        while (temp->next_task != NULL) {
+            temp = temp->next_task;
+        }
+        temp->next_task = delayed_task;
+    }
+
+    scheduler_unlock();
+    return 0;
+}
+
+
+int scheduler_wake_tasks(void) {
+    struct DelayedTask* temp = delayed_tasks_head;
+    struct DelayedTask* prev = NULL;
+
+    while (temp != NULL) {
+        struct DelayedTask* next = temp->next_task;
+
+        if (systick_elapsed(temp->blocked_timestamp) >= temp->duration) {
+            temp->task->state = TASK_READY;
+
+            if (temp == delayed_tasks_head) {
+                delayed_tasks_head = next;
+            } else {
+                prev->next_task = next;
+            }
+
+            kernel_free(temp);
+            temp = next;
+            continue;
+        }
+
+        prev = temp;
+        temp = next;
+    }
+
+    return 0;
 }

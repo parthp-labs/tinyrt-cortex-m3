@@ -94,8 +94,18 @@ void kernel_sleep() {
     scheduler_request_switch();
 }
 
-void kernel_delay() {
-    scheduler_get_current_task()->state = TASK_BLOCKED;
+void kernel_delay(uint32_t duration) {
+    if (duration <= 0) {
+        return;
+    }
+
+    struct Task* current_task = scheduler_get_current_task();
+    // Add the task to the delay task management link
+    if (scheduler_schedule_delay(current_task, duration)){
+        return;
+    }
+    
+    current_task->state = TASK_BLOCKED;
     scheduler_request_switch();
 }
 
