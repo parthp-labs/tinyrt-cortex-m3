@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include "scheduler.h"
 #include "heap.h"
 
 #define BLOCK_METADATA_SIZE sizeof(struct HeapBlock)

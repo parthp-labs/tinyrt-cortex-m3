@@ -39,14 +39,14 @@ int kernel_init(void)
     systick_init();
     kernel_initialized = true;
 
-    // For current solution, I am blocking the schduler until a valid task has been encountered
-    idle_task = task_create(task_idle, NULL, 512, 50);
+    // For current solution, I am blocking the scheduler until a valid task has been encountered
     scheduler_lock();
+    idle_task = task_create(task_idle, NULL, 512, 50);
     if (idle_task == NULL) {
         return -3;
     }
 
-
+    scheduler_unlock();
     return 0;
 }
 
@@ -101,11 +101,11 @@ void kernel_delay(uint32_t duration) {
 
     struct Task* current_task = scheduler_get_current_task();
     // Add the task to the delay task management link
-    if (scheduler_schedule_delay(current_task, duration)){
+    current_task->state = TASK_BLOCKED;
+    if (scheduler_schedule_delay(current_task, duration) != 0){
         return;
     }
     
-    current_task->state = TASK_BLOCKED;
     scheduler_request_switch();
 }
 

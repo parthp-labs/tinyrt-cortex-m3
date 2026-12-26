@@ -264,6 +264,8 @@ struct Task* task_select_new_task(void) {
     } else if (selected_task == current_task && selected_task->state == TASK_YIELD) {
         selected_task = selected_task->next_task;
         temp = temp->next_task;
+    } else if (selected_task->state == TASK_BLOCKED) {
+        selected_task = selected_task->next_task;
     }
 
     while (temp != NULL) {
