@@ -1,24 +1,36 @@
+#include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+
 #include "scheduler.h"
 #include "systick.h"
 #include "task.h"
 #include "kernel.h"
 
 #define PENDSV_BASEPRI_MASK 0xFFU
-#define SCB_ICSR (*(volatile uint32_t *)0xE000ED04)
+#define SCB_ICSR (*(volatile uint32_t *)0xE000ED04U)
+
+struct DelayedTask {
+    struct Task* task;
+    uint32_t duration;
+    uint32_t blocked_timestamp;
+    struct DelayedTask* next_task;
+};
+
 #define DELAYED_TASK_SIZE sizeof(struct DelayedTask)
 
-volatile bool scheduler_prepared = false;
+static volatile bool scheduler_prepared = false;
 
 static struct Task *current_task = NULL;
 static struct Task *initial_task = NULL;
 
 static volatile uint32_t scheduler_lock_depth = 0;
 static uint32_t previous_basepri = 0;
-bool reschedule_pending = false;
 
 static struct DelayedTask* delayed_tasks_head = NULL;
+
+static volatile bool reschedule_pending = false;
+
 
 // -1: scheduler already initialized
 // -2: no task is ready
@@ -40,7 +52,7 @@ int scheduler_prepare_start(void) {
     return 0;
 }
 
-int scheduler_schedule(void) {
+void scheduler_schedule(void) {
     struct Task* new_task = task_select_new_task();
 
     if (new_task == NULL) {
