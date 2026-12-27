@@ -1,13 +1,19 @@
+#ifndef SYSTICK_H
+#define SYSTICK_H
+
 #include <stdint.h>
 
-#define SYST_CSR ((volatile uint32_t *)0xE000E010)
-#define SYST_RVR ((volatile uint32_t *)0xE000E014)
-#define SYST_CVR ((volatile uint32_t *)0xE000E018)
+// Interrupt handler
+void Systick_Handler(void);
 
-extern volatile uint32_t system_ticks;
+// Initialization
+void systick_init(void);
 
-void Systick_Handler();
-void systick_init();
-uint32_t systick_count();
+// Time utilities
+uint32_t systick_count(void);
 uint32_t systick_elapsed(uint32_t since);
-void systick_start_task_tick();
+
+// Scheduler time-slice management
+void systick_start_task_tick(void);
+
+#endif
