@@ -250,63 +250,106 @@ int task_prepare_initial_stack(struct Task* task) {
     return 0;
 }
 
-struct Task* task_select_new_task(void) {
-    // Head is idle task
-    struct Task* selected_task = head->next_task;
-    struct Task* temp = head->next_task;
-    struct Task* current_task = scheduler_get_current_task();
-
-    // if current_task->state == PREEMPTED -> this task can be reselected
-    // if current_task->state == YIELD -> this task cannot be reselected
-    
-    if (selected_task == NULL) {
-        return NULL;
-    } else if (selected_task == current_task && selected_task->state == TASK_YIELD) {
-        selected_task = selected_task->next_task;
-        temp = temp->next_task;
-    } else if (selected_task->state == TASK_BLOCKED) {
-        selected_task = selected_task->next_task;
+static int task_is_eligible(struct Task *task, struct Task *current_task) {
+    if (task == NULL) {
+        return 0;
     }
 
+    // A task that just yielded cannot be selected again in the same scheduling decision.
+    if (task == current_task && task->state == TASK_YIELD) {
+        return 0;
+    }
+
+    switch (task->state) {
+        case TASK_READY:
+        case TASK_PREEMPTED:
+        case TASK_YIELD:
+            return 1;
+        // Retain the current task during a wake-up-only scheduling decision.
+        case TASK_RUNNING:
+            return task == current_task;
+        default:
+            return 0;
+    }
+}
+
+struct Task* task_select_new_task(void) {
+    // Head represents the idle task.
+    if (head == NULL) {
+        return NULL;
+    }
+
+    struct Task* first_task = head->next_task;
+    struct Task* current = scheduler_get_current_task();
+
+    if (first_task == NULL) {
+        return NULL;
+    }
+
+    struct Task* temp = first_task;
+
+    struct Task* selected_task = NULL;
+    uint8_t best_priority = 0;
+    int found = 0;
+
+    // Find the highest-priority eligible task. (lowest priority number)
     while (temp != NULL) {
-        // Task is not eligible for being selected
-        if (temp->state != TASK_READY && temp->state != TASK_PREEMPTED && temp->state != TASK_YIELD) {
-            temp = temp->next_task;
-            continue;
+        if (task_is_eligible(temp, current)) {
+            if (!found || temp->priority < best_priority) {
+                best_priority = temp->priority;
+                found = 1;
+            }
         }
-        // Highest priority task found
-        else if (temp->priority == 0 && current_task == temp && (temp->state == TASK_YIELD || temp->state == TASK_PREEMPTED || temp->state == TASK_READY)) {
+        temp = temp->next_task;
+    }
+
+    // No application task is eligible.
+    if (!found) {
+        return NULL;
+    }
+
+    // If the current task is still RUNNING and has the highest priority, retain it. This avoids switching unnecessarily during a delayed-task wake-up scan.
+    if (current != NULL && current != head && current->state == TASK_RUNNING && current->priority == best_priority) {
+        return current;
+    }
+
+    // Select the next eligible task with the
+    // highest priority, using circular list traversal.
+    // round-robin behaviour for equal
+    // priority tasks.
+    struct Task* start = first_task;
+
+    if (current != NULL && current != head && current->next_task != NULL) {
+        start = current->next_task;
+    }
+
+    // Search from the task following current to the end.
+    temp = start;
+    while (temp != NULL) {
+        if (task_is_eligible(temp, current) && temp->priority == best_priority) {
             selected_task = temp;
             break;
         }
-        // Current task was preempted by the kernel
-        else if (temp == current_task && current_task->state == TASK_PREEMPTED ) {
-            if (temp->priority <= selected_task->priority) {
+
+        temp = temp->next_task;
+    }
+
+    // Wrap around to the beginning of the application list.
+    if (selected_task == NULL && start != first_task) {
+        temp = first_task;
+
+        while (temp != start) {
+            if (task_is_eligible(temp, current) &&
+                temp->priority == best_priority) {
                 selected_task = temp;
+                break;
             }
             temp = temp->next_task;
         }
-        // Current task was yielded
-        else if (current_task->state == TASK_YIELD && temp == current_task) {
-            temp = temp->next_task;
-        } 
-        else if (temp->priority < selected_task->priority || selected_task->state == TASK_TERMINATED) {
-            selected_task = temp;
-            temp = temp->next_task;
-        } else {
-            temp = temp->next_task;
-        }
-    }
-
-    if (selected_task->state == TASK_TERMINATED 
-    || selected_task->state == TASK_BLOCKED 
-    || selected_task->state == TASK_SUSPENDED) {
-        return NULL;
     }
 
     return selected_task;
 }
-
 void task_exit_handler(void) {
     // Mark the current task terminated
     scheduler_get_current_task()->state = TASK_TERMINATED;
