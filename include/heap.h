@@ -1,15 +1,13 @@
+#ifndef HEAP_H
+#define HEAP_H
+
 #include <stdint.h>
-#include <stdbool.h>
 
-struct HeapBlock
-{
-    uint32_t size; // size = metadata + payload + padding in
-    bool available;
-    struct HeapBlock *next;
-    uint32_t reserved;
-}; // 16 byte header
+// Heap initialization
+int heap_init(void);
 
-int heap_init();
-struct HeapBlock *heap_coalesce(struct HeapBlock *block1, struct HeapBlock *block2);
-void *heap_allocate(int32_t payload_size);
-int heap_free(void *block);
+// Memory allocation
+void* heap_allocate(int32_t payload_size);
+int heap_free(void* payload);
+
+#endif

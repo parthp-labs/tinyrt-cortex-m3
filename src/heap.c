@@ -1,15 +1,33 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
-#include "scheduler.h"
+
 #include "heap.h"
+#include "scheduler.h"
+
+// Internal heap block structure
+struct HeapBlock
+{
+    uint32_t size;       // Metadata + payload + padding
+    bool available;
+    struct HeapBlock *next;
+    uint32_t reserved;
+};
 
 #define BLOCK_METADATA_SIZE sizeof(struct HeapBlock)
 
+// Linker-provided heap boundaries
 extern uint32_t _heap_start;
 extern uint32_t _heap_size;
 
-struct HeapBlock* heap_start;
+// Internal heap state
+static struct HeapBlock *heap_start = NULL;
+
+// Internal heap operation
+static struct HeapBlock* heap_coalesce(
+    struct HeapBlock *block1,
+    struct HeapBlock *block2
+);
 
 int heap_init() {
     uint32_t total_size = (uint32_t)&_heap_size;
