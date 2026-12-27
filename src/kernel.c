@@ -1,19 +1,29 @@
 #include <stddef.h>
+#include <stdint.h>
+#include <stdbool.h>
+
+#include "kernel.h"
 #include "systick.h"
 #include "heap.h"
 #include "task.h"
 #include "scheduler.h"
 
-#define SCB_SHPR3        (*(volatile uint32_t *)0xE000ED20U)
+// System Control Block register
+#define SCB_SHPR3 (*(volatile uint32_t *)0xE000ED20U)
+
+// Exception priority field positions
 #define SYSTICK_PRIO_POS 24U
 #define PENDSV_PRIO_POS  16U
 
+// Exception priorities
 #define SYSTICK_PRIORITY 0x80U
 #define PENDSV_PRIORITY  0xFFU
 
+// Linker-provided memory boundaries
 extern uint32_t _heap_start;
 extern uint32_t _heap_end;
 
+// Internal kernel state
 static bool kernel_initialized = false;
 
 // -1: Already initialized
