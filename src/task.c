@@ -1,5 +1,6 @@
 #include <stddef.h>
 #include <stdint.h>
+
 #include "task.h"
 #include "kernel.h"
 #include "scheduler.h"
@@ -7,8 +8,9 @@
 #define TASK_METADATA_SIZE sizeof(struct Task)
 #define LOWEST_PRIORITY 50
 
-static struct Task* head = NULL;
-struct Task* idle_task;
+static struct Task *head = NULL;
+struct Task *idle_task = NULL;
+
 static uint32_t next_task_id = 1;
 static uint32_t registered_tasks = 0;
 
