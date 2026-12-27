@@ -59,7 +59,6 @@ uint32_t tinyrt_get_tick_count(void) {
     if (!kernel_is_initialized()) {
         return 0;
     }
-
     return systick_count();
 }
 
