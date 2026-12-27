@@ -1,68 +1,77 @@
 # TinyRT
 
-TinyRT is a small bare-metal real-time kernel prototype written in C for the ARM Cortex-M3. It is being developed as a learning project to explore low-level embedded software, exception handling, task management, scheduling, memory management, and real-time behaviour without relying on an existing RTOS.
+**TinyRT** is a small bare-metal real-time kernel prototype written in C for the ARM Cortex-M3. It is being developed as a learning and systems-programming project to explore the mechanisms behind an RTOS: startup, task stacks, context switching, preemptive scheduling, memory management, critical sections, and timed blocking.
 
-The kernel is developed and tested on an ARM Cortex-M3 target under QEMU, with the GNU Arm Embedded Toolchain and GDB.
+> **Project status:** Experimental. TinyRT is intended for education and experimentation, not yet for safety-critical, production, or unattended deployments. Interfaces and internal details may change as the kernel develops.
 
-> **Project status:** Core task management, preemptive scheduling, dynamic memory management, and tick-based task delays have been implemented and exercised in QEMU/GDB tests. The application-facing wrapper API and header encapsulation are being consolidated. This is a prototype, not a production-certified RTOS.
+## Goals
 
-## Features
+- Understand and implement low-level Cortex-M exception and context-switching behaviour.
+- Build a small task-management and scheduling system without relying on an RTOS framework.
+- Explore fixed-priority preemptive scheduling, cooperative yielding, and timed blocking.
+- Implement a small heap allocator suitable for a constrained bare-metal environment.
+- Keep the application-facing API separate from kernel and hardware details.
+- Make the implementation testable under QEMU and GDB.
 
-- Bare-metal startup and interrupt vector table.
-- Runtime initialization of `.data` and `.bss` sections.
-- Cortex-M exception-based context switching using SVC and PendSV.
-- Per-task stacks and task control blocks (TCBs).
-- Task creation, registration, lookup, termination, and deferred reclamation.
-- Fixed-priority scheduling; a lower numeric priority represents a higher scheduling priority.
-- Round-robin behaviour for equal-priority runnable tasks.
-- Time-slice preemption driven by SysTick.
-- Cooperative task yielding.
-- Tick-based task delays and a delayed-task linked list.
-- Wake-up processing deferred to scheduler/PendSV context.
-- A small heap allocator with aligned blocks, splitting, coalescing, and invalid/double-free checks.
-- Nested scheduler critical sections using `BASEPRI`.
+## Current features
+
+The following functionality has been implemented and exercised during development:
+
+- Cortex-M3 startup code, vector table, linker script, and runtime initialization of `.data` and `.bss`.
+- Task control blocks, task creation, task registration, lookup, termination, and deferred reclamation.
+- Per-task stack allocation and initial exception-frame preparation.
+- First-task launch through SVC and task context switching through PendSV.
+- SysTick-driven timekeeping and time-slice preemption.
+- Fixed-priority task selection, with lower numeric values representing higher priorities.
+- Voluntary yielding and preempted-task state handling.
+- Nested scheduler critical sections using `BASEPRI`, configured to defer PendSV while allowing the higher-priority SysTick interrupt to run.
+- A heap allocator with aligned blocks, splitting, freeing, and adjacent free-block coalescing.
+- Timed task blocking through `kernel_delay()` and a delayed-task list.
+- Deferred delayed-task wake-up processing from PendSV context.
+- Cleanup of delayed-task list nodes and reclamation of terminated task allocations.
+
+The application-facing wrapper API is being consolidated. See [Public API](#public-api) for the intended interface and check the declarations in `include/tinyrt.h` before using it; names or signatures may still change during integration.
 
 ## Architecture
 
-TinyRT separates the application-facing API from the kernel coordination layer and its internal subsystems.
+TinyRT separates the application-facing interface, kernel coordination, and low-level subsystems.
 
 ```text
 Application
     |
     v
- tinyrt.h / tinyrt.c       Public API and thin wrappers
+Public API (tinyrt.h / tinyrt.c)
     |
     v
- kernel.h / kernel.c       Kernel coordination and services
+Kernel services (kernel.h / kernel.c)
     |
-    +-----------------------------+
-    |          |         |         |
-    v          v         v         v
-task.c   scheduler.c  heap.c   systick.c
-    |          |         |         |
-    +----------+---------+---------+
-               |
-         Cortex-M hardware
-       SVC / PendSV / SysTick
+    +---- Task management (task.h / task.c)
+    |
+    +---- Scheduler (scheduler.h / scheduler.c)
+    |
+    +---- Heap allocator (heap.h / heap.c)
+    |
+    +---- System tick (systick.h / systick.c)
+    |
+    v
+Cortex-M3 hardware and exception mechanisms
 ```
 
-Applications should include **`tinyrt.h` only**. Headers such as `kernel.h`, `task.h`, `scheduler.h`, `heap.h`, and `systick.h` are internal interfaces and should not be required by application code.
+### Subsystem responsibilities
 
-### Main components
-
-| Component | Responsibility |
+| Subsystem | Responsibility |
 |---|---|
-| `startup.c` | Vector table, reset handler, and C runtime memory initialization. |
-| `tinyrt.c` | Application-facing wrappers for the TinyRT API. |
-| `kernel.c` | Kernel initialization, memory-service delegation, and task runtime services. |
-| `task.c` | TCB management, task registry, initial stack construction, task exit, and idle cleanup. |
-| `scheduler.c` | Task selection, context switching, scheduler locking, delayed-task registration, and wake-up processing. |
-| `systick.c` | System tick counter and time-slice accounting. |
-| `heap.c` | Internal heap allocator. |
+| `startup.c` | Vector table, reset handler, runtime data initialization, and exception defaults. |
+| `tinyrt.c` | Public API wrappers intended for application code. |
+| `kernel.c` | Kernel initialization, service coordination, and the kernel-facing memory interface. |
+| `task.c` | Task control blocks, task registry, task creation, initial stack setup, termination, and cleanup. |
+| `scheduler.c` | Task selection, context-switch coordination, scheduler locking, and delayed-task management. |
+| `systick.c` | System tick counter, timer configuration, time-slice accounting, and SysTick handling. |
+| `heap.c` | Heap block management, allocation, freeing, splitting, and coalescing. |
 
-## Repository layout
+### Repository layout
 
-The project is organized approximately as follows:
+The project is organized approximately as follows. The exact file set can evolve as implementation is refactored.
 
 ```text
 TinyRT/
@@ -73,54 +82,121 @@ TinyRT/
 │   ├── kernel.h
 │   ├── task.h
 │   ├── scheduler.h
-│   ├── heap.h
-│   └── systick.h
+│   ├── systick.h
+│   └── heap.h
 ├── src/
 │   ├── startup.c
 │   ├── tinyrt.c
 │   ├── kernel.c
 │   ├── task.c
 │   ├── scheduler.c
-│   ├── heap.c
-│   └── systick.c
+│   ├── systick.c
+│   └── heap.c
 ├── linker.ld
 ├── Makefile
-└── README.md
+├── README.md
+├── LICENSE
+└── .gitignore
 ```
 
-The exact files may evolve as the public API and internal headers are finalized.
+## Scheduling model
+
+### Task priorities
+
+TinyRT uses fixed-priority scheduling:
+
+- A lower numeric priority represents a higher scheduling priority.
+- Priority `0` is the highest priority.
+- The task subsystem currently defines `LOWEST_PRIORITY` as `50`; keep task priorities within the range supported by the current implementation.
+- Equal-priority tasks are scheduled according to the scheduler's equal-priority rotation policy.
+
+The scheduler also uses an idle task. When no application task is eligible to run, the idle task is selected.
+
+### Task states
+
+The task state model currently includes:
+
+| State | Meaning |
+|---|---|
+| `TASK_CREATED` | TCB has been created but is not yet ready to execute. |
+| `TASK_READY` | Task can be selected by the scheduler. |
+| `TASK_RUNNING` | Scheduler has selected this task as the current task. |
+| `TASK_PREEMPTED` | Task was interrupted by the scheduler's time-slice mechanism and can be selected again. |
+| `TASK_YIELD` | Task voluntarily yielded and is excluded from the immediate selection decision. |
+| `TASK_BLOCKED` | Task is waiting, for example for a delay to expire. |
+| `TASK_SUSPENDED` | Task is suspended and is not eligible to run. |
+| `TASK_TERMINATED` | Task has finished or requested termination and is awaiting safe cleanup. |
+
+A task that returns from its task function reaches the kernel's task-exit path. An actively executing task's stack must not be reclaimed until execution has switched to another stack.
+
+### Context switching
+
+TinyRT uses Cortex-M exception mechanisms:
+
+- **SVC** is used to launch the initial task.
+- **SysTick** maintains the system tick and requests time-slice preemption.
+- **PendSV** performs the deferred context switch.
+- The task context uses the Process Stack Pointer (PSP); Handler mode uses the Main Stack Pointer (MSP).
+
+On exception entry, the Cortex-M hardware stacks the basic exception frame. The PendSV handler saves and restores the software-saved registers around the scheduler call. The implementation is Cortex-M-specific and should be reviewed carefully when porting to another processor.
+
+### Tick and time-slice units
+
+The scheduler's time quantum is configured in SysTick ticks. A tick is not inherently one millisecond: its real-time duration depends on the processor clock and the SysTick reload configuration. Use the tick-count API for time measurements and do not assume milliseconds unless the clock configuration establishes a 1 ms tick.
+
+### Delayed tasks
+
+`kernel_delay(ticks)` blocks the calling task for the specified number of SysTick ticks. The scheduler records the task and its blocked timestamp in a delayed-task list. SysTick maintains time and causes deferred scheduling work; expired delayed entries are processed in scheduler/PendSV context rather than by traversing the list inside the SysTick handler.
+
+Elapsed-time checks use unsigned tick subtraction so normal counter wraparound is handled, provided the delay is checked within the supported timing assumptions of the implementation.
+
+## Memory management
+
+TinyRT includes a small heap allocator intended for constrained embedded use.
+
+Current allocator characteristics include:
+
+- A block header containing total block size, availability, and a next-block pointer.
+- Eight-byte block/payload alignment in the current Cortex-M3 build.
+- Splitting of sufficiently large free blocks.
+- Coalescing of adjacent free blocks.
+- Detection of invalid and repeated frees in the allocator implementation.
+
+The intended layering is:
+
+- Application code uses `tinyrt_malloc()` and `tinyrt_free()`.
+- Kernel subsystems use `kernel_malloc()` and `kernel_free()`.
+- Only `kernel.c` calls the lower-level heap functions directly.
+- `heap.c` owns the allocator's private block metadata and implementation.
+
+Task stacks, TCBs, and delayed-task records consume heap space. Keep stack sizes and dynamic allocations appropriate for the configured heap. Allocation failure must be handled by the caller.
 
 ## Public API
 
-The intended application interface is exposed through `include/tinyrt.h`. The wrapper layer is being finalized, so keep declarations and implementations in sync as the API is integrated.
+The intended application-facing interface is declared in `include/tinyrt.h`. The wrapper layer is being finalized, so check the current header for the exact declarations before building an application against it.
 
-The agreed API surface is:
+The current API design is:
 
-| Function | Purpose |
+| API | Purpose |
 |---|---|
 | `tinyrt_init()` | Initialize the kernel and its required subsystems. |
-| `tinyrt_is_initialized()` | Report whether kernel initialization has completed. |
-| `tinyrt_start()` | Start scheduling and launch the initial task. |
+| `tinyrt_is_initialized()` | Report whether kernel initialization completed. |
+| `tinyrt_start()` | Start the scheduler and launch the first task. |
 | `tinyrt_task_create()` | Create a task with an entry function, argument, stack size, and priority. |
-| `tinyrt_delay(ticks)` | Block the calling task for at least the requested number of system ticks. |
+| `tinyrt_delay(ticks)` | Block the calling task for a number of system ticks. |
 | `tinyrt_yield()` | Voluntarily yield the processor. |
 | `tinyrt_get_tick_count()` | Read the system tick counter. |
-| `tinyrt_malloc(size)` | Allocate memory from the kernel heap. |
-| `tinyrt_free(ptr)` | Release memory previously allocated from the kernel heap. |
+| `tinyrt_malloc(size)` | Allocate dynamic memory through the kernel. |
+| `tinyrt_free(ptr)` | Free memory previously allocated through the public memory API. |
 
-A task entry function has the form:
+The public task handle is intended to be opaque (`tinyrt_task_t`). Application code should not inspect or modify internal TCB fields, scheduler state, stack pointers, or linked-list pointers.
 
-```c
-void task_function(void *arg);
-```
+### Application example
 
-A task that returns from its entry function is handled by the kernel's task-exit path. Application code should not need to call internal functions such as `kernel_terminate()` directly.
-
-### Example application
-
-The following illustrates the intended public API. It assumes the corresponding wrapper declarations and implementations have been integrated into the current build.
+The following illustrates the intended usage pattern. It assumes the corresponding declarations are present in the current `tinyrt.h` implementation.
 
 ```c
+#include <stddef.h>
 #include <stdint.h>
 #include "tinyrt.h"
 
@@ -130,7 +206,7 @@ static void sensor_task(void *arg)
 
     while (1) {
         /* Read or process sensor data. */
-        tinyrt_delay(100);
+        tinyrt_delay(100U);
     }
 }
 
@@ -148,185 +224,139 @@ int main(void)
 {
     tinyrt_init();
 
-    tinyrt_task_create(sensor_task, NULL, 512, 1);
-    tinyrt_task_create(communication_task, NULL, 512, 2);
+    if (tinyrt_task_create(sensor_task, NULL, 512U, 1U) == NULL) {
+        while (1) { }
+    }
+
+    if (tinyrt_task_create(communication_task, NULL, 512U, 2U) == NULL) {
+        while (1) { }
+    }
 
     tinyrt_start();
 
-    /* The scheduler normally takes control and does not return. */
-    while (1) {
-        __asm volatile("NOP");
-    }
+    /* Normally not reached after scheduler startup. */
+    while (1) { }
 }
 ```
 
-## Scheduling model
+Task functions can return through the kernel's task-exit mechanism. Application code should use the public task API rather than calling internal functions such as `task_create()`, `kernel_delay()`, or `scheduler_prepare_start()` directly.
 
-### Priorities
+## Building
 
-- A lower numeric value represents a higher priority.
-- A higher numeric value represents a lower priority.
-- Equal-priority runnable tasks are scheduled using the project's round-robin policy.
+### Toolchain
 
-### Task states
+A typical development environment requires:
 
-The task manager uses the following states:
-
-| State | Meaning |
-|---|---|
-| `TASK_CREATED` | TCB is being initialized. |
-| `TASK_READY` | Task is eligible to be scheduled. |
-| `TASK_RUNNING` | Scheduler has selected the task as the current task. |
-| `TASK_YIELD` | Task voluntarily yielded and is excluded from the immediate selection decision. |
-| `TASK_PREEMPTED` | Task was preempted and remains eligible according to priority. |
-| `TASK_BLOCKED` | Task is waiting, including waiting for a delay to expire. |
-| `TASK_SUSPENDED` | Task is temporarily ineligible for scheduling. |
-| `TASK_TERMINATED` | Task has finished or requested termination and is awaiting cleanup. |
-
-### Context switching
-
-The kernel uses Cortex-M exception behaviour:
-
-- **SVC** is used to enter the first task after scheduler preparation.
-- **SysTick** advances the system tick count and requests preemption when the configured time slice expires.
-- **PendSV** performs the task context switch at the lowest exception priority.
-- The processor automatically stacks the basic exception frame, while the handler saves and restores the additional callee-saved registers.
-
-The current time-slice setting is expressed in **system ticks**. Its duration in milliseconds depends on the configured SysTick reload value and processor clock.
-
-## Task delays
-
-`tinyrt_delay(ticks)` is intended to block the calling task for at least the requested number of system ticks.
-
-At a high level:
-
-1. The current task is marked `TASK_BLOCKED`.
-2. A delayed-task entry records the task pointer, requested duration, and blocked timestamp.
-3. The task yields execution through the scheduler.
-4. SysTick advances the tick counter. Delayed-task wake-up checks run in deferred scheduler/PendSV context rather than traversing the delayed list in the SysTick handler.
-5. Once the requested interval has elapsed, the task is changed to `TASK_READY` and its delayed-list entry is removed.
-6. The scheduler selects it according to the normal priority policy.
-
-Elapsed-time checks use unsigned tick subtraction so ordinary counter wraparound is handled for intervals that are checked within the counter's supported range.
-
-## Memory management
-
-TinyRT includes a small heap allocator intended for kernel objects and application allocations.
-
-The allocator uses:
-
-- A block header containing block size, availability, and a next pointer.
-- Eight-byte block alignment.
-- Block splitting when the remainder is large enough to form a valid free block.
-- Coalescing of adjacent free blocks.
-- Validation of pointers passed to the free operation, including double-free detection.
-
-The heap region is defined by linker-provided symbols. Its size and location must agree with the memory map in `linker.ld`.
-
-Memory ownership is layered:
-
-- Applications use `tinyrt_malloc()` and `tinyrt_free()`.
-- Kernel subsystems use `kernel_malloc()` and `kernel_free()`.
-- Only the kernel memory-service implementation should call the low-level heap allocator directly.
-
-Task memory must not be reclaimed while that task is still executing on its own stack. Terminated tasks are reclaimed later by the idle-task cleanup path after execution has switched to another stack.
-
-## Critical sections
-
-Scheduler critical sections use nested `BASEPRI` locking. The outermost lock saves and later restores the previous interrupt priority mask; nested lock/unlock calls adjust the lock depth.
-
-The configured priority arrangement gives SysTick a higher priority than PendSV. Therefore, the scheduler lock prevents PendSV from running while a protected task-context operation is in progress, but it does **not** automatically prevent SysTick from interrupting that operation. SysTick should remain short and must not manipulate shared linked lists or heap structures without an appropriate synchronization design.
-
-## Build
-
-### Requirements
-
-- ARM GNU Embedded Toolchain (`arm-none-eabi-gcc`, `arm-none-eabi-objdump`, and `arm-none-eabi-gdb`).
-- QEMU with support for the configured ARM Cortex-M target.
+- `arm-none-eabi-gcc` and the ARM embedded binutils (`objdump`, `readelf`, `gdb`).
 - GNU Make.
+- QEMU with the Cortex-M machine configured by the project.
+- A terminal debugger such as `arm-none-eabi-gdb`.
 
-Build from the repository root:
+### Build
+
+From the repository root:
 
 ```bash
 make
 ```
 
-If the Makefile provides a clean target, a clean rebuild can be performed with:
+To remove generated build products before rebuilding, if the corresponding target is present in the Makefile:
 
 ```bash
 make clean
 make
 ```
 
-The resulting ELF filename is determined by the Makefile (the current development build has used `tinyrt.elf`).
+The build uses the project's Makefile and linker script. The target is Cortex-M3/Thumb and the firmware is linked as a bare-metal image without a hosted operating-system runtime. Consult the current Makefile for output paths and available targets.
 
-## Run and debug with QEMU/GDB
+## Running and debugging
 
-Use the QEMU command and machine configuration selected by the project to launch the ELF. For source-level debugging, start QEMU with its GDB server enabled and halted at startup, then connect with:
+Run the firmware using the QEMU machine and command configured for the project. For interactive debugging, start QEMU with its GDB stub enabled (commonly on TCP port `1234`) and connect from another terminal:
 
 ```bash
-arm-none-eabi-gdb tinyrt.elf
+arm-none-eabi-gdb <path-to-firmware.elf>
 ```
 
-At the GDB prompt, connect to the configured server address and port. For example, when using the default local port shown below:
+At the GDB prompt:
 
 ```gdb
 target remote localhost:1234
-```
-
-Useful breakpoints during kernel development include:
-
-```gdb
 break Reset_Handler
-break scheduler_prepare_start
 break PendSV_Handler
 break Systick_Handler
-break scheduler_schedule
-break scheduler_wake_tasks
+continue
 ```
 
-Useful state to inspect includes `current_task`, task TCB states, `system_ticks`, and `delayed_tasks_head` (when debugging the scheduler implementation).
+Useful kernel breakpoints include:
+
+```gdb
+break scheduler_schedule
+break scheduler_wake_tasks
+break kernel_delay
+break task_exit_handler
+```
+
+Useful state to inspect includes:
+
+```gdb
+p current_task
+p current_task->state
+p system_ticks
+p delayed_tasks_head
+p task_count()
+```
+
+Some internal symbols may be `static` and therefore unavailable by name from GDB. Use the current source line, file-qualified breakpoint, or an available public/internal inspection function when needed.
+
+For context-switch debugging, remember that GDB backtraces can be unreliable across manually switched task stacks. Prefer inspecting the current PC, PSP, current TCB, task state, and exception registers together.
 
 ## Validation performed
 
-The following behaviours have been exercised manually using QEMU and GDB during development:
+The following functional scenarios have been exercised in QEMU/GDB during development:
 
-- Initial task launch through the scheduler startup path.
-- Equal-priority task time-slice preemption.
-- Different-priority task selection.
-- A single application task continuing to run across timer-driven scheduling.
-- Natural task-function return and explicit task termination.
-- Deferred cleanup and reuse of terminated task allocations.
-- Repeated task creation and reclamation stress testing.
-- Cooperative yield combined with timer preemption.
-- A single task delaying while another task executes.
-- Multiple tasks using different delay durations.
-- Multiple expired delayed-task entries being removed consecutively during one wake-up scan.
-- Delayed-list cleanup and task resumption after expiration.
+1. **Single delayed task:** a higher-priority task blocks for 100 ticks, a lower-priority task makes progress, and the delayed task resumes after its requested interval.
+2. **Different delay durations:** three tasks use 100-, 200-, and 300-tick delays. Each task wakes, records an elapsed duration at or beyond its requested delay, and terminates.
+3. **Consecutive delayed-list removal:** three delayed entries have expired by the time one wake-up scan runs. The scan marks each task ready, removes the consecutive entries, frees their delay records, and leaves `delayed_tasks_head == NULL`.
+4. **Task-management stress:** repeated task creation, termination, cleanup, and heap reuse have been exercised during earlier scheduler testing.
+5. **Scheduling scenarios:** equal-priority execution, different-priority preemption, yielding, task return, explicit termination, and idle-task cleanup have been exercised.
 
-These are development tests, not a formal verification or a guarantee of production reliability. Re-run the tests after changes to task selection, context switching, memory management, or critical-section handling.
+These are development tests, not a formal verification suite. They do not establish safety, hard real-time guarantees, complete race freedom, or exhaustive correctness across all inputs and interrupt timings.
 
 ## Current limitations and planned work
 
-The project is intentionally incremental. Features that are not yet implemented or fully validated should not be treated as available API functionality. Areas for future work include:
+TinyRT is still evolving. Areas that require further implementation, integration, or validation include:
 
-- Final integration and clean-build validation of the public `tinyrt.h` wrapper API.
-- A low-power idle implementation using the Cortex-M `WFI` instruction, with correct wake-up and race handling.
-- Further delay edge cases, including zero-duration semantics, allocation failure, and tick-counter wraparound.
-- Defined behaviour for terminating or cancelling a task while it is delayed.
-- Additional synchronization primitives and inter-task communication, if required by the project's goals.
-- Broader automated tests and hardware validation beyond QEMU.
+- Final integration and validation of the public `tinyrt.h` / `tinyrt.c` wrapper API.
+- A low-power idle implementation (for example, an appropriately race-safe `WFI` path) if/when desired. `kernel_sleep()` should not be considered implemented merely because it is discussed in the design.
+- Additional edge-case tests: zero-duration delay semantics, allocation failure, tick-counter wraparound, and termination/cancellation while a task is blocked.
+- Broader scheduler and interrupt-interleaving tests.
+- Further API documentation, examples, and automated regression tests.
+- Porting beyond the current Cortex-M3 target, which would require a processor-specific context-switch and startup implementation.
 
-## Design goals
+## Contributing
 
-TinyRT is primarily an educational kernel project. The implementation aims to make the underlying mechanisms understandable and explicit:
+Contributions, bug reports, documentation improvements, test cases, and design discussions are welcome.
 
-- Keep the application API small and stable.
-- Keep hardware and scheduler details behind internal subsystem interfaces.
-- Use clear ownership rules for task stacks, TCBs, and heap allocations.
-- Keep interrupt handlers short and defer nontrivial work where practical.
-- Validate each kernel feature with observable QEMU/GDB tests before building on it.
+Before opening a pull request:
+
+1. Check existing issues and discussions to avoid duplicating work.
+2. Keep changes focused and explain the problem or design decision they address.
+3. Preserve the separation between the public API, kernel services, and internal subsystems.
+4. Avoid exposing internal TCB fields, heap metadata, hardware registers, or scheduler internals through the public API unless there is a deliberate API-design reason.
+5. Build the project and run the relevant QEMU/GDB tests. Include the commands and results in the pull request.
+6. For changes to context switching, exception priorities, interrupt handlers, or memory management, describe the assumptions and add targeted validation evidence.
+7. Use clear commit messages. Conventional Commit prefixes such as `feat:`, `fix:`, `refactor:`, `test:`, and `docs:` are encouraged.
+
+By submitting a contribution, you agree that the contribution may be distributed under the project's MIT License. You retain the copyright to your contribution; the MIT License grants the project and its users the permissions stated in the license.
+
+For substantial changes, open an issue or discussion first so the design can be reviewed before implementation.
 
 ## License
 
-No license has been specified yet. Add a `LICENSE` file before redistributing the project or accepting external contributions.
+TinyRT is distributed under the [MIT License](LICENSE). The MIT License permits use, modification, distribution, sublicensing, and private or commercial use, subject to its conditions and copyright notice requirements.
+
+Unless a file states otherwise, contributions to this repository are offered under the same MIT License.
+
+---
+
+TinyRT is a learning project. Feedback, questions, and carefully tested contributions are welcome.
