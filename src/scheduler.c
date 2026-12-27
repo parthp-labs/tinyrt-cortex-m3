@@ -7,7 +7,7 @@
 
 #define PENDSV_BASEPRI_MASK 0xFFU
 #define SCB_ICSR (*(volatile uint32_t *)0xE000ED04)
-#define DELAYED_TASK_SIZE sizeof(struct DelayedTask*)
+#define DELAYED_TASK_SIZE sizeof(struct DelayedTask)
 
 volatile bool scheduler_prepared = false;
 
@@ -46,7 +46,6 @@ int scheduler_schedule(void) {
     if (new_task == NULL) {
         new_task = idle_task;
     }
-
 
     current_task = new_task;
     current_task->state = TASK_RUNNING;
