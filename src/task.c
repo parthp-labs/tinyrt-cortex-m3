@@ -29,13 +29,13 @@ int task_register(struct Task* new_task) {
     } else {
         while (temp->next_task != NULL) {
             if (temp == new_task) {
-                heap_free(temp);
+                kernel_free(temp);
                 return -2;
             }
             temp = temp->next_task;
         }
         if (temp == new_task) {
-            heap_free(temp);
+            kernel_free(temp);
             return -2;
         }
         new_task->next_task = NULL;
